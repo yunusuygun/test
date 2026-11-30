@@ -2,7 +2,7 @@
 
 ## designs/mousepad-wrist-rest
 
-RELAVANT Gamer wrist-rest mousepad — **260×245×21 mm**, PLA only, for **270×270 mm** trays.
+RELAVANT Gamer desk station — **262×248×20.5 mm**, PLA, low-filament honeycomb, 270×270 tray.
 
 ```bash
 pip install -r designs/mousepad-wrist-rest/requirements.txt

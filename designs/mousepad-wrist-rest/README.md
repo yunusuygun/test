@@ -1,16 +1,11 @@
-# RELAVANT Gamer wrist-rest mousepad
+# RELAVANT Gamer desk station
 
-**260 × 245 × 21 mm** · PLA only · fits **270 × 270 mm** trays (≤ ~265 outer).
+**262 × 248 × 20.5 mm** · PLA only · **270 × 270 mm** tray · low-filament honeycomb core
 
-## Highlights
-- Debossed **RELAVANT** brand on wrist top
-- Smooth uninterrupted mouse deck
-- PLA non-slip underside (diamond + honeycomb + ringed feet)
-- USB slots · phone ledge · cable notch · mouse-bungee boss · RGB trench
+## Features
+Smooth glass-like mouse deck · round wrist · RELAVANT brand · phone + tablet stands · controller dock · pen wells · cable channel · armor rim · underside grip feet
 
 ```bash
 pip install -r requirements.txt
 python3 src/mousepad_wrist_rest.py
 ```
-
-Exports → `exports/` · previews → `renders/`
