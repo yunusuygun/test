@@ -1,12 +1,12 @@
 """
-RELAVANT Gamer desk station — wrist-rest mousepad (PLA, low filament).
+RELAVANT Gamer — wrist-rest MOUSEPAD (primary identity), PLA, low filament.
 
-Features: smooth glass-like mouse deck, round ergonomic wrist, RELAVANT brand,
-phone+tablet stand ledges, controller dock, pen wells, cable channel,
-armor silhouette, hollow underside with sparse ribs/honeycomb + grip feet.
+Hero layout (user at front / -Y):
+  [ ROUND WRIST + RELAVANT ]  ← primary silhouette
+  [ LARGE SMOOTH MOUSE DECK ] ← majority of footprint, ZERO texture
+  [ CTRL CRADLE | CABLE | PHONE/TABLET STANDS ] ← rear accessory strip
 
-Tray: 270×270 mm · outer ≤ ~265×265 · print flat · minimal supports.
-Units: mm. +Z up.
+Tray 270×270 · outer ≤ ~265 · flat print · minimal supports.
 """
 
 from __future__ import annotations
@@ -18,354 +18,380 @@ from pathlib import Path
 
 import build123d as bd
 
-FONT_PATH = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-ExtraBold.ttf"
+FONT = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-ExtraBold.ttf"
 
 
 @dataclass(frozen=True)
-class MousepadParams:
-    # 270 tray margin — need not fill bed
-    width: float = 262.0
-    depth: float = 248.0
-    corner_chamfer: float = 20.0
-    corner_fillet: float = 7.0  # rounder armor
+class P:
+    width: float = 258.0
+    depth: float = 258.0
+    chamfer: float = 18.0
+    corner_r: float = 8.0
 
-    # Thin but stiff top skins (low filament)
-    deck_skin: float = 2.2
+    # Thick solid deck roof — honeycomb never ghosts through tracking face
+    deck_z: float = 3.6
     wall: float = 1.8
-    rim_h: float = 1.0
-    rim_w: float = 2.8
+    rim_h: float = 1.2
+    rim_w: float = 3.2
+    roof: float = 2.2  # solid thickness above underside cavity
 
-    # Rounder ergonomic wrist
-    wrist_depth: float = 82.0
-    wrist_front_h: float = 14.0
-    wrist_peak_h: float = 20.5
-    wrist_peak_from_front: float = 34.0
-    wrist_blend: float = 40.0
+    # ROUND ergonomic wrist (dominant front silhouette)
+    wrist_depth: float = 62.0
+    wrist_front: float = 14.0
+    wrist_peak: float = 22.0
+    wrist_peak_yf: float = 28.0
+    wrist_blend: float = 24.0
 
-    # Brand on wrist (off mouse path)
+    # Brand on wrist top (ahead of palm crest) — OFF mouse path
     brand: str = "RELAVANT"
-    brand_size: float = 10.5
-    brand_depth: float = 0.65
-    brand_panel_w: float = 112.0
+    brand_size: float = 12.0
+    brand_depth: float = 0.75
+    brand_panel_w: float = 118.0
     brand_panel_d: float = 16.0
 
-    # RGB trench in rim only (not on deck)
-    rgb_w: float = 1.8
-    rgb_d: float = 0.9
-    rgb_inset: float = 5.5
+    # Rear accessory strip (mouse deck stays ≥110 mm deep)
+    rear_strip: float = 52.0
 
-    # Phone + tablet stand (right rear) — open-top grooves, printable
-    stand_block_w: float = 78.0
-    stand_block_d: float = 52.0
-    phone_slot_w: float = 10.0   # phone thickness clearance
-    phone_angle_deg: float = 62.0
-    tablet_slot_w: float = 12.5
-    tablet_angle_deg: float = 52.0
-    slot_depth: float = 28.0
+    # DualSense-class controller cradle — dual grips + center trough
+    cradle_w: float = 148.0
+    cradle_d: float = 58.0
+    cradle_podium: float = 12.0
+    cradle_drop: float = 8.0  # floor stays well above deck roof
+    grip_rx: float = 26.0
+    grip_ry: float = 28.0
+    grip_span: float = 102.0
+    cradle_lip: float = 6.0
 
-    # Controller dock (left rear bay)
-    ctrl_bay_w: float = 118.0
-    ctrl_bay_d: float = 44.0
-    ctrl_bay_drop: float = 8.0
-    ctrl_lip: float = 3.5
+    # Phone + tablet stands — deep angled slots, clearly visible
+    stand_w: float = 78.0
+    stand_d: float = 54.0
+    stand_h: float = 19.0
+    phone_slot: float = 11.0
+    tablet_slot: float = 14.0
+    slot_cut_h: float = 17.0
+    phone_ang: float = 64.0
+    tablet_ang: float = 54.0
 
-    # Pen wells (left wrist wing)
-    pen_holes: int = 2
-    pen_d: float = 11.5
-    pen_depth: float = 38.0
+    # Pen wells — deep enough for upright pens
+    pen_n: int = 3
+    pen_d: float = 12.5
+    pen_depth: float = 50.0
 
-    # Cable pass-through channel (rear → right)
-    cable_chan_w: float = 8.0
-    cable_chan_d: float = 4.5
+    # Cable CHANNEL — rear tunnel, not pinholes
+    cable_w: float = 14.0
+    cable_depth: float = 6.5
+    cable_tunnel_h: float = 8.0
 
-    # Underside lightening + PLA grip (underside ONLY)
-    cavity_depth: float = 0.0  # computed: peak - deck_skin for deck region
-    hex_pitch: float = 20.0
-    hex_r: float = 7.0
-    rib: float = 2.4
+    # Underside low-filament (hex ONLY outside mouse deck)
+    hex_pitch: float = 22.0
+    hex_r: float = 7.8
+    rib: float = 2.8
     foot_d: float = 18.0
-    foot_ring: float = 1.0
     foot_inset: float = 20.0
 
     def assert_fit(self) -> None:
         assert self.width <= 265.01 and self.depth <= 265.01
-        assert self.width <= 270 - 4 and self.depth <= 270 - 4
 
 
-def _wrist_h(p: MousepadParams, yf: float) -> float:
-    """Softer rounded wrist profile (cosine in, smooth out)."""
-    peak, end = p.wrist_peak_from_front, p.wrist_depth + p.wrist_blend
+def wrist_h(p: P, yf: float) -> float:
+    """Round mound: soft entry, rounded crest, smooth blend to deck."""
+    peak, end = p.wrist_peak_yf, p.wrist_depth + p.wrist_blend
     if yf <= 0:
-        return p.wrist_front_h
+        return p.wrist_front
     if yf >= end:
-        return p.deck_skin
+        return p.deck_z
     if yf <= peak:
         t = yf / peak
-        # smoother ease — rounder crest
         w = 0.5 - 0.5 * math.cos(math.pi * t)
-        # bias toward a fuller round mound
-        w = w ** 0.85
-        return p.wrist_front_h + (p.wrist_peak_h - p.wrist_front_h) * w
+        w = w**0.75  # fuller round crest
+        return p.wrist_front + (p.wrist_peak - p.wrist_front) * w
     t = (yf - peak) / (end - peak)
     w = t * t * (3 - 2 * t)
-    return p.wrist_peak_h + (p.deck_skin - p.wrist_peak_h) * w
+    return p.wrist_peak + (p.deck_z - p.wrist_peak) * w
 
 
-def build_mousepad(p: MousepadParams | None = None) -> bd.Part:
-    p = p or MousepadParams()
+def build(p: P | None = None) -> bd.Part:
+    p = p or P()
     p.assert_fit()
-
-    half_w, half_d = p.width / 2, p.depth / 2
-    front = -half_d
+    hw, hd = p.width / 2, p.depth / 2
+    front = -hd
     end = p.wrist_depth + p.wrist_blend
-    c = p.corner_chamfer
+    c = p.chamfer
+
+    # Mouse deck Y range (large)
+    deck_y0 = front + end + 2
+    deck_y1 = hd - p.rear_strip
 
     with bd.BuildPart() as part:
-        # ---- Armor blank (thin height = peak) ----
+        # ---- Outline blank ----
         pts = [
-            (half_w - c, -half_d),
-            (half_w, -half_d + c),
-            (half_w, half_d - c),
-            (half_w - c, half_d),
-            (-half_w + c, half_d),
-            (-half_w, half_d - c),
-            (-half_w, -half_d + c),
-            (-half_w + c, -half_d),
+            (hw - c, -hd),
+            (hw, -hd + c),
+            (hw, hd - c),
+            (hw - c, hd),
+            (-hw + c, hd),
+            (-hw, hd - c),
+            (-hw, -hd + c),
+            (-hw + c, -hd),
         ]
         with bd.BuildSketch():
             bd.Polygon(*pts)
-        bd.extrude(amount=p.wrist_peak_h)
+        bd.extrude(amount=p.wrist_peak)
         try:
-            bd.fillet(part.edges().filter_by(bd.Axis.Z), p.corner_fillet)
+            bd.fillet(part.edges().filter_by(bd.Axis.Z), p.corner_r)
         except Exception:
             pass
 
-        # ---- Rounded wrist height cutter ----
-        samples = 48
-        yz = [(front - 5, p.wrist_peak_h + 10), (front - 5, p.wrist_front_h)]
-        for i in range(samples + 1):
-            y = front + (end / samples) * i
-            yz.append((y, _wrist_h(p, y - front)))
-        yz += [
-            (half_d + 2, p.deck_skin),
-            (half_d + 5, p.deck_skin),
-            (half_d + 5, p.wrist_peak_h + 10),
-        ]
+        # ---- Round wrist cutter ----
+        n = 52
+        yz = [(front - 6, p.wrist_peak + 12), (front - 6, p.wrist_front)]
+        for i in range(n + 1):
+            y = front + (end / n) * i
+            yz.append((y, wrist_h(p, y - front)))
+        yz += [(hd + 4, p.deck_z), (hd + 6, p.deck_z), (hd + 6, p.wrist_peak + 12)]
         with bd.BuildSketch(bd.Plane.YZ):
             with bd.BuildLine():
                 bd.Polyline(*yz, close=True)
             bd.make_face()
         bd.extrude(amount=p.width + 40, both=True, mode=bd.Mode.SUBTRACT)
 
-        # Soft side wing ease (mild, keeps round wrist)
-        for sign in (-1, 1):
-            with bd.BuildSketch(bd.Plane.XY.offset(p.deck_skin + 0.3)):
+        # Mild wrist side soften (keep round look)
+        for s in (-1, 1):
+            with bd.BuildSketch(bd.Plane.XY.offset(p.deck_z + 0.4)):
                 bd.Polygon(
-                    (sign * half_w + sign * 2, front - 2),
-                    (sign * (half_w - 11), front + p.wrist_depth * 0.55),
-                    (sign * half_w + sign * 2, front + p.wrist_depth + 12),
+                    (s * hw + s * 2, front - 2),
+                    (s * (hw - 10), front + p.wrist_depth * 0.5),
+                    (s * hw + s * 2, front + p.wrist_depth + 10),
                 )
-            bd.extrude(amount=p.wrist_peak_h, mode=bd.Mode.SUBTRACT)
+            bd.extrude(amount=p.wrist_peak, mode=bd.Mode.SUBTRACT)
 
-        # ---- Smooth mouse arena + thin rim (NO deck texture) ----
-        arena_y0 = front + end + 4
-        arena_y1 = half_d - 10
-        # leave space for controller bay / stand on sides of rear
-        arena_w = p.width - 2 * p.rgb_inset - 4
-        arena_d = arena_y1 - arena_y0
-        arena_y = (arena_y0 + arena_y1) / 2
-        if arena_d > 50:
-            with bd.Locations((0, arena_y, p.deck_skin)):
-                with bd.BuildSketch():
-                    bd.RectangleRounded(arena_w, arena_d, 7)
-                    bd.RectangleRounded(
-                        arena_w - 2 * p.rim_w,
-                        arena_d - 2 * p.rim_w,
-                        5,
-                        mode=bd.Mode.SUBTRACT,
-                    )
-                bd.extrude(amount=p.rim_h)
+        # ---- LARGE smooth mouse deck + thin rim only (NO deck texture) ----
+        arena_w = p.width - 14
+        arena_d = deck_y1 - deck_y0
+        arena_y = (deck_y0 + deck_y1) / 2
+        assert arena_d > 110, f"mouse deck too small: {arena_d}"
+        with bd.Locations((0, arena_y, p.deck_z)):
+            with bd.BuildSketch():
+                bd.RectangleRounded(arena_w, arena_d, 8)
+                bd.RectangleRounded(
+                    arena_w - 2 * p.rim_w, arena_d - 2 * p.rim_w, 6, mode=bd.Mode.SUBTRACT
+                )
+            bd.extrude(amount=p.rim_h)
 
-            # RGB trench inside rim only
-            y0, y1 = arena_y0 + 2.5, arena_y1 - 2.5
-            for sx in (-1, 1):
-                with bd.Locations(
-                    (sx * (half_w - p.rgb_inset), (y0 + y1) / 2, p.deck_skin - p.rgb_d / 2 + 0.05)
-                ):
-                    bd.Box(p.rgb_w, y1 - y0 - 2, p.rgb_d + 0.1, mode=bd.Mode.SUBTRACT)
-            with bd.Locations((0, y0, p.deck_skin - p.rgb_d / 2 + 0.05)):
-                bd.Box(p.width - 2 * p.rgb_inset - 14, p.rgb_w, p.rgb_d + 0.1, mode=bd.Mode.SUBTRACT)
-            with bd.Locations((0, y1, p.deck_skin - p.rgb_d / 2 + 0.05)):
-                bd.Box(p.width - 2 * p.rgb_inset - 14, p.rgb_w, p.rgb_d + 0.1, mode=bd.Mode.SUBTRACT)
+        # Armor / RGB line ONLY on left/right borders — NEVER across mouse deck
+        inset = 6.0
+        y0, y1 = deck_y0 + 3, deck_y1 - 3
+        for s in (-1, 1):
+            with bd.Locations((s * (hw - inset), (y0 + y1) / 2, p.deck_z - 0.45)):
+                bd.Box(1.8, y1 - y0 - 2, 1.0, mode=bd.Mode.SUBTRACT)
 
-        # ---- RELAVANT brand on wrist TOP (front of crest, off mouse path) ----
-        brand_y = front + 15
-        brand_z = _wrist_h(p, brand_y - front) - 0.1
-        with bd.Locations((0, brand_y, brand_z)):
+        # Wrist wing armor slits (sides only — off mouse path)
+        for s in (-1, 1):
+            for yy in (front + 44, front + 56, front + 68):
+                with bd.Locations((s * (hw - 2.2), yy, 10)):
+                    bd.Box(2.6, 11, 1.6, rotation=(0, 0, s * -10), mode=bd.Mode.SUBTRACT)
+
+        # ---- RELAVANT on wrist TOP (off mouse path) ----
+        by = front + 14
+        bz = wrist_h(p, by - front) - 0.1
+        with bd.Locations((0, by, bz)):
             bd.Box(
                 p.brand_panel_w,
                 p.brand_panel_d,
-                0.55,
+                0.6,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
                 mode=bd.Mode.SUBTRACT,
             )
-        text_plane = bd.Plane.XY.offset(brand_z - 0.5)
-        with bd.Locations((0, brand_y, 0)):
-            with bd.BuildSketch(text_plane):
+        with bd.Locations((0, by, 0)):
+            with bd.BuildSketch(bd.Plane.XY.offset(bz - 0.55)):
                 bd.Text(
                     p.brand,
                     font_size=p.brand_size,
                     font="JetBrains Mono",
-                    font_path=FONT_PATH,
+                    font_path=FONT,
                     font_style=bd.FontStyle.BOLD,
                 )
             bd.extrude(amount=-(p.brand_depth + 0.2), mode=bd.Mode.SUBTRACT)
-
-        # Chevron accents (armor)
-        for sx in (-1, 1):
-            with bd.Locations((sx * (p.brand_panel_w / 2 + 7), brand_y, brand_z)):
+        for s in (-1, 1):
+            with bd.Locations((s * (p.brand_panel_w / 2 + 8), by, bz)):
                 with bd.BuildSketch(bd.Plane.XY.offset(-0.05)):
                     bd.Polygon(
-                        (sx * -2, -4.5),
-                        (sx * 4.5, 0),
-                        (sx * -2, 4.5),
-                        (sx * 0.2, 2),
-                        (sx * 2.2, 0),
-                        (sx * 0.2, -2),
+                        (s * -2, -5),
+                        (s * 5, 0),
+                        (s * -2, 5),
+                        (s * 0.3, 2.2),
+                        (s * 2.4, 0),
+                        (s * 0.3, -2.2),
                     )
                 bd.extrude(amount=-(p.brand_depth + 0.15), mode=bd.Mode.SUBTRACT)
 
-        # ---- Pen holders (left front wing) ----
-        pen_x = -half_w + 16
-        pen_y0 = front + 48
-        for i in range(p.pen_holes):
-            with bd.Locations((pen_x, pen_y0 + i * 16, p.wrist_peak_h)):
+        # ---- Deep pen wells (left wrist wing) — upright, obvious ----
+        px = -hw + 18
+        py0 = front + 42
+        for i in range(p.pen_n):
+            with bd.Locations((px, py0 + i * 15, p.wrist_peak + 0.2)):
                 bd.Cylinder(
                     radius=p.pen_d / 2,
                     height=p.pen_depth,
                     align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
                     mode=bd.Mode.SUBTRACT,
                 )
+            # Countersink ring so wells read clearly from above
+            with bd.Locations((px, py0 + i * 15, wrist_h(p, (py0 + i * 15) - front))):
+                bd.Cylinder(
+                    radius=p.pen_d / 2 + 1.2,
+                    height=1.2,
+                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
+                    mode=bd.Mode.SUBTRACT,
+                )
 
-        # ---- Phone + tablet stand ledges (right rear) ----
-        # Raised stand island then cut angled open-top slots
-        sx0 = half_w - p.stand_block_w / 2 - 8
-        sy0 = half_d - p.stand_block_d / 2 - 8
-        # ensure stand block height local top is deck_skin + raise for slots
-        stand_h = 16.0
-        with bd.Locations((sx0, sy0, p.deck_skin)):
+        # ---- CONTROLLER CRADLE (left rear) — DualSense dual-grip form ----
+        cx = -hw + p.cradle_w / 2 + 8
+        cy = hd - p.cradle_d / 2 - 5
+        pod_z = p.deck_z + p.cradle_podium
+        # Raised cradle podium with beveled armor rim
+        with bd.Locations((cx, cy, p.deck_z)):
             bd.Box(
-                p.stand_block_w,
-                p.stand_block_d,
-                stand_h,
+                p.cradle_w,
+                p.cradle_d,
+                p.cradle_podium,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
             )
-        # Armor chamfer look on stand top edges via shallow perimeter trench
-        with bd.Locations((sx0, sy0, p.deck_skin + stand_h)):
+        with bd.Locations((cx, cy, pod_z)):
             with bd.BuildSketch():
-                bd.RectangleRounded(p.stand_block_w - 4, p.stand_block_d - 4, 3)
-                bd.RectangleRounded(p.stand_block_w - 10, p.stand_block_d - 10, 2, mode=bd.Mode.SUBTRACT)
-            bd.extrude(amount=-1.2, mode=bd.Mode.SUBTRACT)
-
-        # Phone slot (front of stand block) — open groove leaning back
-        # Cut a rotated box so opening faces up
-        for slot_w, ang, y_off in (
-            (p.phone_slot_w, p.phone_angle_deg, -10.0),
-            (p.tablet_slot_w, p.tablet_angle_deg, 10.0),
-        ):
-            # Open-top groove (printable, no supports)
-            with bd.Locations((sx0, sy0 + y_off, p.deck_skin + 1)):
-                bd.Box(
-                    p.stand_block_w - 16,
-                    slot_w,
-                    stand_h + 6,
-                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
-                    mode=bd.Mode.SUBTRACT,
-                )
-            # Angled backrest wedge behind the groove
-            wedge_y = sy0 + y_off + (slot_w / 2 + 0.8)
-            h = stand_h + 2
-            back = math.tan(math.radians(90 - ang)) * h
-            with bd.BuildSketch(bd.Plane.YZ.offset(sx0)):
-                bd.Polygon(
-                    (wedge_y, p.deck_skin + 1),
-                    (wedge_y + back + 3, p.deck_skin + 1),
-                    (wedge_y + back + 3, p.deck_skin + h),
-                    (wedge_y, p.deck_skin + h * 0.4),
-                )
-            bd.extrude(amount=(p.stand_block_w - 18) / 2, both=True, mode=bd.Mode.SUBTRACT)
-
-        # ---- Controller dock (left rear) ----
-        cx = -half_w + p.ctrl_bay_w / 2 + 14
-        cy = half_d - p.ctrl_bay_d / 2 - 12
-        with bd.Locations((cx, cy, p.deck_skin)):
+                bd.RectangleRounded(p.cradle_w - 4, p.cradle_d - 4, 3)
+                bd.RectangleRounded(p.cradle_w - 10, p.cradle_d - 10, 2, mode=bd.Mode.SUBTRACT)
+            bd.extrude(amount=-1.5, mode=bd.Mode.SUBTRACT)
+        # Dual oval grip cups — deep & unmistakable
+        for gx in (-p.grip_span / 2, p.grip_span / 2):
+            with bd.Locations((cx + gx, cy - 1, pod_z)):
+                with bd.BuildSketch():
+                    bd.Ellipse(x_radius=p.grip_rx, y_radius=p.grip_ry)
+                bd.extrude(amount=-(p.cradle_drop + 1), mode=bd.Mode.SUBTRACT)
+            # Outer grip ring (reads as cradle outline from above)
+            with bd.Locations((cx + gx, cy - 1, pod_z)):
+                with bd.BuildSketch():
+                    bd.Ellipse(x_radius=p.grip_rx + 2.5, y_radius=p.grip_ry + 2.5)
+                    bd.Ellipse(x_radius=p.grip_rx + 0.8, y_radius=p.grip_ry + 0.8, mode=bd.Mode.SUBTRACT)
+                bd.extrude(amount=-1.2, mode=bd.Mode.SUBTRACT)
+        # Center body trough
+        with bd.Locations((cx, cy, pod_z)):
             bd.Box(
-                p.ctrl_bay_w,
-                p.ctrl_bay_d,
-                p.ctrl_bay_drop + 1,
+                p.grip_span - p.grip_rx * 0.9,
+                p.cradle_d - 18,
+                p.cradle_drop - 1,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
                 mode=bd.Mode.SUBTRACT,
             )
-        # Soft lip / cradle rails along long edges
+        # Front & rear retaining lips (hold pad in place)
         for dy in (-1, 1):
-            with bd.Locations((cx, cy + dy * (p.ctrl_bay_d / 2 - 1.2), p.deck_skin - 1)):
+            with bd.Locations((cx, cy + dy * (p.cradle_d / 2 - 2.5), p.deck_z + 4)):
                 bd.Box(
-                    p.ctrl_bay_w - 10,
-                    p.ctrl_lip,
-                    2.2,
+                    p.cradle_w - 18,
+                    p.cradle_lip,
+                    p.cradle_podium - 2,
                     align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
                 )
-        # Thumbstick clearance dimples
-        for dx in (-28, 28):
-            with bd.Locations((cx + dx, cy, p.deck_skin - p.ctrl_bay_drop)):
+        # Thumbstick bowls
+        for gx in (-p.grip_span / 2, p.grip_span / 2):
+            with bd.Locations((cx + gx, cy + 8, pod_z - p.cradle_drop)):
                 bd.Cylinder(
                     radius=12,
-                    height=3,
+                    height=3.0,
                     align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
                     mode=bd.Mode.SUBTRACT,
                 )
 
-        # ---- Cable pass-through channel (rear center → exits right behind stand) ----
-        # Open U-channel on top of rear rim zone — no tunnel supports
-        with bd.Locations((20, half_d - 5, p.deck_skin)):
+        # ---- PHONE + TABLET STAND (right rear) — deep visible slots ----
+        sx = hw - p.stand_w / 2 - 10
+        sy = hd - p.stand_d / 2 - 6
+        with bd.Locations((sx, sy, p.deck_z)):
             bd.Box(
-                p.width * 0.55,
-                p.cable_chan_w,
-                p.cable_chan_d + 0.5,
+                p.stand_w,
+                p.stand_d,
+                p.stand_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
+        # Top armor frame on stand
+        with bd.Locations((sx, sy, p.deck_z + p.stand_h)):
+            with bd.BuildSketch():
+                bd.RectangleRounded(p.stand_w - 3, p.stand_d - 3, 2.5)
+                bd.RectangleRounded(p.stand_w - 9, p.stand_d - 9, 2, mode=bd.Mode.SUBTRACT)
+            bd.extrude(amount=-1.4, mode=bd.Mode.SUBTRACT)
+
+        for slot_w, ang, y_off in (
+            (p.phone_slot, p.phone_ang, -9.0),
+            (p.tablet_slot, p.tablet_ang, 9.0),
+        ):
+            # Deep open groove
+            with bd.Locations((sx, sy + y_off, p.deck_z + 1.5)):
+                bd.Box(
+                    p.stand_w - 14,
+                    slot_w,
+                    p.slot_cut_h + 8,
+                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                    mode=bd.Mode.SUBTRACT,
+                )
+            # Angled backrest wedge (leans device)
+            wy = sy + y_off + slot_w / 2 + 0.6
+            h = p.stand_h + 1
+            back = math.tan(math.radians(90 - ang)) * h
+            with bd.BuildSketch(bd.Plane.YZ.offset(sx)):
+                bd.Polygon(
+                    (wy, p.deck_z + 1.5),
+                    (wy + back + 4, p.deck_z + 1.5),
+                    (wy + back + 4, p.deck_z + h),
+                    (wy, p.deck_z + h * 0.35),
+                )
+            bd.extrude(amount=(p.stand_w - 16) / 2, both=True, mode=bd.Mode.SUBTRACT)
+
+        # ---- CABLE PASS-THROUGH CHANNEL (raised tunnel + rear mouth) ----
+        # Raised channel block between cradle and stand so it reads as a tunnel
+        chan_x = (cx + p.cradle_w / 2 + sx - p.stand_w / 2) / 2
+        chan_y = hd - 18
+        chan_len = max(36.0, (sx - p.stand_w / 2) - (cx + p.cradle_w / 2) - 4)
+        with bd.Locations((chan_x, chan_y, p.deck_z)):
+            bd.Box(
+                chan_len,
+                p.cable_w + 10,
+                p.cable_tunnel_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
+        # Hollow the tunnel (open front + rear)
+        with bd.Locations((chan_x, chan_y, p.deck_z + 1.2)):
+            bd.Box(
+                chan_len + 4,
+                p.cable_w,
+                p.cable_tunnel_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+                mode=bd.Mode.SUBTRACT,
+            )
+        # Rear trench across pad + desk mouth
+        with bd.Locations((0, hd - 4, p.deck_z)):
+            bd.Box(
+                p.width - 36,
+                p.cable_w,
+                p.cable_depth,
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MAX),
                 mode=bd.Mode.SUBTRACT,
             )
-        # Side exit notch
-        with bd.Locations((half_w - 2, half_d - 22, p.deck_skin)):
+        with bd.Locations((0, hd, p.deck_z / 2 + 1)):
+            bd.Box(p.cable_w + 6, 16, p.deck_z + p.cable_depth + 4, mode=bd.Mode.SUBTRACT)
+        # Side exit near stand
+        with bd.Locations((hw, hd - 20, p.deck_z)):
             bd.Box(
-                10,
-                p.cable_chan_w,
-                p.cable_chan_d + 0.5,
+                14,
+                p.cable_w,
+                p.cable_depth,
                 align=(bd.Align.MAX, bd.Align.CENTER, bd.Align.MAX),
                 mode=bd.Mode.SUBTRACT,
             )
-        # Rear center cable mouth
-        with bd.Locations((0, half_d, p.deck_skin / 2)):
-            bd.Box(22, 12, p.deck_skin + 4, mode=bd.Mode.SUBTRACT)
-            bd.Cylinder(radius=4.5, height=p.deck_skin + 4, mode=bd.Mode.SUBTRACT)
 
-        # Side armor vents (cosmetic, shallow)
-        for sx in (-1, 1):
-            for yy in (front + 50, front + 62, front + 74):
-                with bd.Locations((sx * (half_w - 2.0), yy, 9)):
-                    bd.Box(2.8, 12, 1.8, rotation=(0, 0, sx * -8), mode=bd.Mode.SUBTRACT)
-
-        # ========== LOW-FILAMENT UNDERSIDE ==========
-        # Deep cavity under deck + wrist (leave wall + top skin)
+        # ========== LOW FILAMENT UNDERSIDE ==========
+        # Thick solid roof under mouse deck — hex NEVER under tracking surface
         inset = p.wall + 1.0
-        cav_w = p.width - 2 * inset
-        cav_d = p.depth - 2 * inset
-        # Under deck: leave deck_skin; cavity from Z=0 up to deck_skin - tiny? 
-        # Better: cavity height = deck_skin - 0.2 would leave almost nothing.
-        # Structure: outer wall solid to deck_skin; interior hollow from Z=0 to (deck_skin - 0) 
-        # with ribs — top skin is the deck. So cavity goes from 0 to almost deck_skin,
-        # then we ADD sparse ribs and hex walls back up.
-        cav_h = max(1.2, p.deck_skin - 0.15)
+        cav_w, cav_d = p.width - 2 * inset, p.depth - 2 * inset
+        cav_h = max(1.2, p.deck_z - p.roof)
         with bd.Locations((0, 0, 0)):
             bd.Box(
                 cav_w,
@@ -374,121 +400,125 @@ def build_mousepad(p: MousepadParams | None = None) -> bd.Part:
                 align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
                 mode=bd.Mode.SUBTRACT,
             )
+        # Closed front skirt — wrist edge stays solid so hex guts don't read in hero
+        with bd.Locations((0, front + 10, 0)):
+            bd.Box(
+                cav_w,
+                22,
+                cav_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
 
-        # Sparse honeycomb walls (restore material as lattice)
+        # Sparse ribs under mouse arena only (NO hex — keeps glass-smooth top)
+        with bd.Locations((0, arena_y, 0)):
+            bd.Box(p.rib, arena_d - 10, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+            bd.Box(arena_w - 10, p.rib, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        for ox in (-arena_w * 0.28, arena_w * 0.28):
+            with bd.Locations((ox, arena_y, 0)):
+                bd.Box(p.rib, arena_d - 14, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+
+        # Honeycomb ONLY under wrist + rear rim zones (outside mouse deck)
         pitch, R = p.hex_pitch, p.hex_r
-        y_rows = int(cav_d / (pitch * 0.866)) + 1
-        x_cols = int(cav_w / pitch) + 1
-        for row in range(-y_rows, y_rows + 1):
-            for col in range(-x_cols, x_cols + 1):
+        rows = int(cav_d / (pitch * 0.866)) + 1
+        cols = int(cav_w / pitch) + 1
+        deck_y_lo, deck_y_hi = deck_y0 + 4, deck_y1 - 4
+        for row in range(-rows, rows + 1):
+            for col in range(-cols, cols + 1):
                 hx = col * pitch + (row % 2) * (pitch / 2)
                 hy = row * pitch * 0.866
                 if abs(hx) > cav_w / 2 - R - 2 or abs(hy) > cav_d / 2 - R - 2:
                     continue
-                # keep denser under wrist for stiffness
-                if hy < front + p.wrist_depth * 0.5 and (abs(hx) > 40 or abs(hy + half_d) > 30):
-                    # still add some under wrist but sparser — skip every other
-                    if (row + col) % 2:
-                        continue
+                # Skip mouse-deck footprint entirely
+                if deck_y_lo <= hy <= deck_y_hi and abs(hx) < arena_w / 2 - 8:
+                    continue
+                # Sparse under wrist
+                if hy < front + p.wrist_depth * 0.5 and (row + col) % 2:
+                    continue
                 with bd.Locations((hx, hy, 0)):
                     with bd.BuildSketch():
                         bd.RegularPolygon(radius=R, side_count=6)
                     bd.extrude(amount=cav_h)
 
-        # Sparse structural ribs
         with bd.Locations((0, 0, 0)):
             bd.Box(p.rib, cav_d, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
             bd.Box(cav_w, p.rib, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
-        for ox in (-cav_w * 0.28, cav_w * 0.28):
-            with bd.Locations((ox, half_d * 0.1, 0)):
-                bd.Box(
-                    p.rib,
-                    cav_d * 0.65,
-                    cav_h,
-                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
-                )
 
-        # Reinforce under stand + controller
-        with bd.Locations((sx0, sy0, 0)):
-            bd.Box(p.stand_block_w * 0.7, p.stand_block_d * 0.7, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        # SOLID pads under cradle / stand / pens / cable tunnel
         with bd.Locations((cx, cy, 0)):
-            bd.Box(p.ctrl_bay_w * 0.6, p.ctrl_bay_d * 0.6, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+            bd.Box(
+                p.cradle_w + 8,
+                p.cradle_d + 8,
+                cav_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
+        with bd.Locations((sx, sy, 0)):
+            bd.Box(
+                p.stand_w + 8,
+                p.stand_d + 8,
+                cav_h,
+                align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
+            )
+        with bd.Locations((-hw + 22, front + 55, 0)):
+            bd.Box(44, 58, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
+        with bd.Locations((chan_x, chan_y, 0)):
+            bd.Box(chan_len + 8, p.cable_w + 14, cav_h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN))
 
-        # PLA non-slip: ringed feet ONLY (no diamond on deck)
-        feet = [(-1, -1), (1, -1), (-1, 1), (1, 1), (0, 1), (-1, 0)]
-        for sx, sy in feet:
-            fx = sx * (half_w - p.foot_inset) if sx else -half_w * 0.35
-            fy = sy * (half_d - p.foot_inset) if sy else 0.0
-            if sx == -1 and sy == 0:
-                fy = front + 55  # under pens
+        # Ringed PLA grip feet (underside only — never on tracking surface)
+        for sx_, sy_ in ((-1, -1), (1, -1), (-1, 1), (1, 1), (0, 1)):
+            fx = sx_ * (hw - p.foot_inset) if sx_ else 0.0
+            fy = sy_ * (hd - p.foot_inset)
             with bd.Locations((fx, fy, 0)):
                 bd.Cylinder(
                     radius=p.foot_d / 2,
                     height=cav_h,
                     align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
                 )
-            for ring_r in (p.foot_d / 2 - 2, p.foot_d / 2 - 4.5, p.foot_d / 2 - 7):
-                if ring_r < 2.2:
+            for rr in (p.foot_d / 2 - 2, p.foot_d / 2 - 4.5, p.foot_d / 2 - 7):
+                if rr < 2:
                     continue
                 with bd.Locations((fx, fy, 0)):
                     with bd.BuildSketch():
-                        bd.Circle(radius=ring_r + p.foot_ring / 2)
-                        bd.Circle(radius=max(0.8, ring_r - p.foot_ring / 2), mode=bd.Mode.SUBTRACT)
+                        bd.Circle(radius=rr + 0.5)
+                        bd.Circle(radius=max(0.8, rr - 0.5), mode=bd.Mode.SUBTRACT)
                     bd.extrude(amount=0.9, mode=bd.Mode.SUBTRACT)
-            with bd.Locations((fx, fy, 0)):
-                bd.Cylinder(
-                    radius=1.8,
-                    height=0.9,
-                    align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN),
-                    mode=bd.Mode.SUBTRACT,
-                )
 
     solid = part.part
-    solid.label = "relavant_gamer_desk_station"
+    solid.label = "relavant_gamer_mousepad_v4"
     bb = solid.bounding_box()
-    assert bb.size.X <= 265.01 and bb.size.Y <= 265.01, bb.size
-    assert bb.min.Z >= -0.05
+    assert bb.size.X <= 265.01 and bb.size.Y <= 265.01
     return solid
 
 
-def export_all(out_dir: Path, p: MousepadParams | None = None) -> dict:
-    p = p or MousepadParams()
+def export_all(out_dir: Path, p: P | None = None) -> dict:
+    p = p or P()
     out_dir.mkdir(parents=True, exist_ok=True)
-    solid = build_mousepad(p)
+    solid = build(p)
     bb = solid.bounding_box()
-    stl = out_dir / "mousepad_wrist_rest.stl"
-    step = out_dir / "mousepad_wrist_rest.step"
+    stl, step = out_dir / "mousepad_wrist_rest.stl", out_dir / "mousepad_wrist_rest.step"
     bd.export_stl(solid, str(stl), tolerance=0.06, angular_tolerance=0.15)
     bd.export_step(solid, str(step))
+    # Deck size estimate for docs
+    deck_d = p.depth - p.rear_strip - (p.wrist_depth + p.wrist_blend) - 2
     meta = {
-        "edition": "relavant-gamer-desk-station-v2",
+        "edition": "relavant-gamer-mousepad-v4",
         "brand": p.brand,
         "width_mm": round(bb.size.X, 3),
         "depth_mm": round(bb.size.Y, 3),
         "height_mm": round(bb.size.Z, 3),
         "volume_cm3": round(solid.volume / 1000.0, 2),
+        "mouse_deck_depth_mm_approx": round(deck_d, 1),
         "tray_mm": 270,
         "material": "PLA only",
-        "filament_strategy": [
-            "thin_deck_skin_2.2mm",
-            "perimeter_wall_1.8mm",
-            "deep_underside_cavity",
-            "sparse_honeycomb_pitch_20",
-            "sparse_ribs",
-            "no_top_diamond_texture",
-            "grip_feet_only_underside",
-        ],
         "features": [
-            "smooth_glasslike_mouse_deck",
-            "round_ergonomic_wrist",
+            "round_ergonomic_wrist_rest",
+            "large_smooth_glasslike_mouse_deck",
             "relavant_brand_deboss",
-            "phone_stand_ledge",
-            "tablet_stand_ledge",
-            "controller_dock",
-            "pen_holders",
+            "dualsense_controller_cradle",
+            "phone_angled_stand",
+            "tablet_angled_stand",
+            "deep_pen_wells",
             "cable_passthrough_channel",
-            "armor_corners",
-            "rgb_rim_trench",
+            "armor_rim_lines",
             "low_filament_honeycomb",
             "pla_ringed_grip_feet",
         ],
@@ -500,8 +530,7 @@ def export_all(out_dir: Path, p: MousepadParams | None = None) -> dict:
 
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[1]
-    info = export_all(root / "exports")
-    print("Built RELAVANT Gamer desk station v2")
+    info = export_all(Path(__file__).resolve().parents[1] / "exports")
+    print("Built RELAVANT Gamer mousepad v4")
     for k, v in info.items():
         print(f"  {k}: {v}")
