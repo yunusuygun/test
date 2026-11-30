@@ -1,0 +1,27 @@
+{
+  "edition": "relavant-gamer-mousepad-v5",
+  "brand": "RELAVANT",
+  "width_mm": 260.0,
+  "depth_mm": 260.0,
+  "height_mm": 21.7,
+  "volume_cm3": 448.69,
+  "mouse_deck_depth_mm_approx": 146.0,
+  "pen_location": "far rear-right edge, right of phone/tablet stand \u2014 OFF wrist/forearm path",
+  "tray_mm": 270,
+  "material": "PLA only",
+  "features": [
+    "round_ergonomic_wrist_rest",
+    "large_smooth_glasslike_mouse_deck",
+    "relavant_brand_deboss",
+    "dualsense_xbox_body_cradle",
+    "phone_tapered_stand",
+    "tablet_tapered_stand",
+    "pen_wells_rear_right",
+    "cable_passthrough_channel",
+    "armor_border_lines",
+    "low_filament_sparse_ribs",
+    "pla_ringed_grip_feet"
+  ],
+  "stl": "/agent/repos/test/designs/mousepad-wrist-rest/exports/mousepad_wrist_rest.stl",
+  "step": "/agent/repos/test/designs/mousepad-wrist-rest/exports/mousepad_wrist_rest.step"
+}
